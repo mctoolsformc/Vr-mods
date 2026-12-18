@@ -1,0 +1,8 @@
+{
+  "format": "hydra-1",
+  "id": "palette",
+  "target": "org.example.game",
+  "minCode": 1,
+  "maxCode": 100,
+  "payload": {"accent": "#A678FF"}
+}

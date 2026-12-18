@@ -1,0 +1,44 @@
+name: Hydra ModKit
+on:
+  push:
+    branches: [main]
+    paths: ['Hydra-ModKit/**', '.github/workflows/hydra.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Compile and test with disposable CI key
+        working-directory: Hydra-ModKit
+        run: |
+          bash prepare.sh
+          export STORE_PASS=$(openssl rand -hex 20)
+          keytool -genkeypair -alias ci -keystore ../hydra.p12 -storepass:env STORE_PASS -keyalg RSA -validity 30 -dname "CN=Hydra CI"
+          bash build.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Hydra-test-build
+          path: Hydra-ModKit/*.apk*
+  publish:
+    if: github.event_name == 'push' && contains(github.event.head_commit.message, '[hydra-v1.0.0-beta]')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify and publish original signed APK
+        working-directory: Hydra-ModKit/release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sha256sum -c *.apk.sha256
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs *.apk | grep -F 55fd6b61d2b7fbe19f0c0632b9067838241dfff5a0e99d7d49a37c787cd5f74e
+          gh release create v1.0.0-beta *.apk *.sha256 --target "$GITHUB_SHA" --prerelease --title "Hydra ModKit 1.0.0-beta" --notes "Quest 3 Android panel beta. JSON configuration packages only. Read Hydra-ModKit/README.md before installing. Headset testing pending."
